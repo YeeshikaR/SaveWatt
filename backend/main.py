@@ -134,6 +134,7 @@ def _calc_results(request: AnalyzeRequest) -> dict:
         "estimated_appliance_units": units,
         "estimated_appliance_cost": calculate_cost(units, request.tariff),
         "appliances": appliance_results,
+        "per_appliance": appliance_results,
     }
 
 
@@ -182,7 +183,22 @@ def _recommendations_for(
     try:
         module = importlib.import_module("gemini_ai")
         generated = module.generate_recommendations(
-            {"bill_units": request.bill_units, "bill_amount": request.bill_amount},
+            {
+                "bill_units": request.bill_units,
+                "bill_amount": request.bill_amount,
+                "tariff": request.tariff,
+                "appliances": [
+                    {
+                        "name": item.name,
+                        "watts": item.watts,
+                        "hours": item.hours,
+                        "quantity": item.quantity,
+                        "days": item.days,
+                    }
+                    for item in request.appliances
+                ],
+                "preferences": {"winter": True, "comfort": "preserve"},
+            },
             calc_results,
         )
         if not isinstance(generated, dict):

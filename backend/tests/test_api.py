@@ -96,8 +96,27 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(update.status_code, 200)
 
+    @patch(
+        "main._bill_parser_result",
+        return_value={
+            "units": None,
+            "amount": None,
+            "billing_period": None,
+            "previous_reading": None,
+            "current_reading": None,
+            "tariff": None,
+            "missing_fields": [
+                "units",
+                "amount",
+                "billing_period",
+                "previous_reading",
+                "current_reading",
+                "tariff",
+            ],
+        },
+    )
     @patch("main.upload_bill_to_storage", side_effect=StorageError("Storage unavailable"))
-    def test_bill_parsing_continues_when_storage_fails(self, _upload):
+    def test_bill_parsing_continues_when_storage_fails(self, _upload, _parse):
         response = self.client.post(
             "/api/bills/upload",
             files={"file": ("bill.pdf", b"%PDF-1.7", "application/pdf")},
@@ -179,6 +198,8 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(history.status_code, 200)
         self.assertEqual(len(history.json()), history_before + 1)
         self.assertIn("total_units", history.json()[0])
+        self.assertTrue(history.json()[0]["recommendations"])
+        self.assertEqual(len(history.json()[0]["weekly_plans"]), 7)
 
 
 if __name__ == "__main__":

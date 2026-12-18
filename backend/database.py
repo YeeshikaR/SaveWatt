@@ -166,11 +166,25 @@ def get_history(user_id: str) -> list[dict]:
     client = get_client()
     if client is None:
         with _memory_lock:
-            return [
-                item.copy()
-                for item in reversed(_memory["analyses"])
-                if item["user_id"] == user_id
-            ]
+            history = []
+            for item in reversed(_memory["analyses"]):
+                if item["user_id"] != user_id:
+                    continue
+                history_item = item.copy()
+                history_item["recommendations"] = [
+                    recommendation.copy()
+                    for recommendation in _memory["recommendations"]
+                    if recommendation["analysis_id"] == item["id"]
+                    and recommendation["user_id"] == user_id
+                ]
+                history_item["weekly_plans"] = [
+                    weekly_plan.copy()
+                    for weekly_plan in _memory["weekly_plans"]
+                    if weekly_plan["analysis_id"] == item["id"]
+                    and weekly_plan["user_id"] == user_id
+                ]
+                history.append(history_item)
+            return history
     response = (
         client.table("analyses")
         .select("*, recommendations(*), weekly_plans(*)")

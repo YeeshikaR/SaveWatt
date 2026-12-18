@@ -17,6 +17,9 @@ class CalculatorTests(unittest.TestCase):
     def test_savings_for_one_hour_reduction(self):
         self.assertEqual(calculate_savings(2000, 1, 30, 1, 8), 480)
 
+    def test_savings_for_half_hour_reduction(self):
+        self.assertEqual(calculate_savings(2000, 0.5, 30, 1, 8), 240)
+
     def test_simulator_returns_updated_usage_and_reduction_savings(self):
         request = SimulateRequest(
             tariff=8,
