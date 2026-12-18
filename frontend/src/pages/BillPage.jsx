@@ -39,6 +39,7 @@ function BillPage({ onVerified, onNavigate }) {
       const extracted = await uploadBill(file)
       setDraft({
         ...extracted,
+        storage_error: extracted.storage_error ?? '',
         units: extracted.units ?? '',
         amount: extracted.amount ?? '',
         billing_period: extracted.billing_period ?? '',
@@ -93,6 +94,7 @@ function BillPage({ onVerified, onNavigate }) {
 
       {draft && <form className="verification-panel" onSubmit={verifyBill}>
         <div className="verification-heading"><span className="verified-icon"><Check size={17} /></span><div><strong>Review extracted details</strong><span>{file?.name}</span></div><span className="verification-tag">EDITABLE</span></div>
+        {draft.storage_error && <p className="form-error" role="alert">Bill details were extracted, but the file could not be stored: {draft.storage_error}</p>}
         {isDemoMode && <p className="demo-notice">Illustrative extraction values. Replace them with your bill’s actual details before continuing.</p>}
         <div className="field-grid verification-grid">
           {billFields.map(({ key, label, unit }) => <label className="field" key={key}><span>{label}{unit && <small>{unit}</small>}</span><input required type={key === 'billing_period' ? 'text' : 'number'} min={key === 'billing_period' ? undefined : '0'} step={key === 'units' || key === 'tariff' ? '0.01' : 'any'} value={draft[key]} onChange={(event) => setDraft((current) => ({ ...current, [key]: event.target.value }))} /></label>)}

@@ -11,8 +11,9 @@ import {
   getRecommendations,
   isDemoMode,
   saveAppliances,
+  updateWeeklyTask,
 } from './services/api.js'
-import './powerwarm.css'
+import './savewatt.css'
 
 const AnalysisPage = lazy(() => import('./pages/AnalysisPage.jsx'))
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'))
@@ -38,9 +39,10 @@ function App() {
   const [recommendations, setRecommendations] = useState([])
   const [recommendationError, setRecommendationError] = useState('')
   const [recommendationLoading, setRecommendationLoading] = useState(false)
+  const [weeklyPlanError, setWeeklyPlanError] = useState('')
   const [weeklyPlan, setWeeklyPlan] = useState(() => {
     try {
-      return JSON.parse(window.localStorage.getItem('powerwarm-weekly-plan') || '[]')
+      return JSON.parse(window.localStorage.getItem('savewatt-weekly-plan') || '[]')
     } catch {
       return []
     }
@@ -59,7 +61,7 @@ function App() {
   }, [])
 
   useEffect(() => {
-    window.localStorage.setItem('powerwarm-weekly-plan', JSON.stringify(weeklyPlan))
+    window.localStorage.setItem('savewatt-weekly-plan', JSON.stringify(weeklyPlan))
   }, [weeklyPlan])
 
   const navigate = (nextPage) => {
@@ -71,6 +73,7 @@ function App() {
     bill_units: verifiedBill.units,
     bill_amount: verifiedBill.amount,
     tariff: verifiedBill.tariff,
+    ...(verifiedBill.bill_id ? { bill_id: verifiedBill.bill_id } : {}),
     appliances: currentAppliances.map(({ name, watts, hours, quantity, days }) => ({ name, watts, hours, quantity, days })),
   })
 
@@ -78,7 +81,7 @@ function App() {
     if (!Array.isArray(nextPlan)) return
     setWeeklyPlan((current) => nextPlan.map((task, index) => {
       const previous = current.find((item) => item.day === task.day && item.task === task.task)
-      return { ...task, completed: previous?.completed ?? Boolean(task.completed), id: task.id || `${task.day || index}-${index}` }
+      return { ...task, completed: previous?.completed ?? Boolean(task.completed), id: task.id || previous?.id || `${task.day || index}-${index}` }
     }))
   }
 
@@ -146,9 +149,18 @@ function App() {
   }
 
   const toggleWeeklyTask = (index) => {
+    const task = weeklyPlan[index]
+    if (!task) return
+    const completed = !task.completed
     setWeeklyPlan((current) => current.map((item, itemIndex) => (
-      itemIndex === index ? { ...item, completed: !item.completed } : item
+      itemIndex === index ? { ...item, completed } : item
     )))
+    setWeeklyPlanError('')
+    if (!isDemoMode && task.id && /^[0-9a-f-]{36}$/i.test(task.id)) {
+      updateWeeklyTask(task.id, completed).catch((error) => {
+        setWeeklyPlanError(error.response?.data?.detail || 'Could not save your plan progress.')
+      })
+    }
   }
 
   const currentPage = (() => {
@@ -159,7 +171,7 @@ function App() {
       case 'bill': return <BillPage onVerified={handleBillVerified} onNavigate={navigate} />
       case 'analysis': return bill && appliances.length ? <AnalysisPage bill={bill} appliances={appliances} analysis={analysis} analysisError={analysisError} analysisLoading={analysisLoading} onAnalyze={() => runAnalysis(bill)} onNavigate={navigate} /> : <Dashboard bill={bill} appliances={appliances} analysis={analysis} recommendations={recommendations} weeklyPlan={weeklyPlan} onNavigate={navigate} />
       case 'insights': return <InsightsPage appliances={appliances} recommendations={recommendations} loading={recommendationLoading} error={recommendationError} onGenerate={handleGenerateRecommendations} onNavigate={navigate} />
-      case 'weekly-plan': return <WeeklyPlanPage weeklyPlan={weeklyPlan} onToggle={toggleWeeklyTask} onNavigate={navigate} />
+      case 'weekly-plan': return <WeeklyPlanPage weeklyPlan={weeklyPlan} error={weeklyPlanError} onToggle={toggleWeeklyTask} onNavigate={navigate} />
       default: return <Home onStart={() => navigate('dashboard')} />
     }
   })()
@@ -167,14 +179,14 @@ function App() {
   return (
     <div className="app-frame">
       <header className="site-header">
-        <a className="brand" href="#" onClick={() => navigate('home')} aria-label="PowerWarm home">
-          <span className="brand-mark"><Flame size={19} strokeWidth={2.5} /></span><span>powerwarm</span>
+        <a className="brand" href="#" onClick={() => navigate('home')} aria-label="SaveWatt home">
+          <span className="brand-mark"><Flame size={19} strokeWidth={2.5} /></span><span>SaveWatt</span>
         </a>
         <nav className="desktop-nav" aria-label="Main navigation">
           {navigation.map((item) => <a key={item.id} className={page === item.id ? 'nav-link active' : 'nav-link'} href={`#/${item.id}`} onClick={() => setMenuOpen(false)}>{item.label}</a>)}
         </nav>
         <div className="header-actions">
-          <a className="help-link" href="mailto:hello@powerwarm.app"><CircleHelp size={16} /> Help</a>
+          <a className="help-link" href="mailto:hello@savewatt.app"><CircleHelp size={16} /> Help</a>
           <span className={`api-status ${apiState}`} aria-live="polite">{apiState === 'connected' ? 'API connected' : apiState === 'unavailable' ? 'API unavailable' : apiState === 'checking' ? 'Connecting' : 'Demo data'}</span>
           <button className="header-start" type="button" onClick={() => navigate('appliances')}>Start setup <span aria-hidden="true">→</span></button>
           <button className="mobile-menu" type="button" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>
@@ -190,7 +202,7 @@ function App() {
       </Suspense>
 
       <footer className="site-footer">
-        <a className="brand footer-brand" href="#" onClick={() => navigate('home')}><span className="brand-mark"><Flame size={15} strokeWidth={2.5} /></span><span>powerwarm</span></a>
+        <a className="brand footer-brand" href="#" onClick={() => navigate('home')}><span className="brand-mark"><Flame size={15} strokeWidth={2.5} /></span><span>SaveWatt</span></a>
         <span>Comfort first. Clarity always.</span>
       </footer>
     </div>

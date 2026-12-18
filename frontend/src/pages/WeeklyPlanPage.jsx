@@ -1,7 +1,7 @@
 import { ArrowRight, CalendarDays, Check, RotateCcw, Sparkles } from 'lucide-react'
 import { isDemoMode } from '../services/api.js'
 
-function WeeklyPlanPage({ weeklyPlan, onToggle, onNavigate }) {
+function WeeklyPlanPage({ weeklyPlan, error, onToggle, onNavigate }) {
   const completed = weeklyPlan.filter((item) => item.completed).length
   const progress = weeklyPlan.length ? Math.round(completed / weeklyPlan.length * 100) : 0
 
@@ -12,6 +12,8 @@ function WeeklyPlanPage({ weeklyPlan, onToggle, onNavigate }) {
         <div className="progress-topline"><div><span>THIS WEEK</span><strong>{completed} of {weeklyPlan.length} complete</strong></div><span>{progress}%</span></div>
         <div className="progress-track" role="progressbar" aria-label="Weekly plan progress" aria-valuenow={progress} aria-valuemin="0" aria-valuemax="100"><i style={{ width: `${progress}%` }} /></div>
       </section>
+
+      {error && <p className="form-error" role="alert">{error}</p>}
 
       {weeklyPlan.length ? <div className="plan-list">{weeklyPlan.map((item, index) => <label className={item.completed ? 'plan-task completed' : 'plan-task'} key={`${item.day}-${index}`}>
         <input type="checkbox" checked={Boolean(item.completed)} onChange={() => onToggle(index)} />

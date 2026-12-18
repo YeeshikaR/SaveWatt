@@ -1,6 +1,6 @@
-# PowerWarm Frontend
+# SaveWatt Frontend
 
-PowerWarm is a React + Vite app for reviewing electricity bills, estimating appliance use, and acting on personalized winter energy recommendations.
+SaveWatt is a React + Vite app for reviewing electricity bills, estimating appliance use, and acting on personalized winter energy recommendations.
 
 ## Run locally
 
@@ -18,7 +18,7 @@ Without `VITE_API_URL`, the app uses clearly labeled illustrative demo responses
 VITE_API_URL=http://localhost:8000
 ```
 
-Restart Vite after changing environment variables. The FastAPI service must allow the frontend origin (`http://localhost:5173`) through CORS. PowerWarm calls `GET /api/health` on startup and shows whether the configured API is connected.
+Restart Vite after changing environment variables. The FastAPI service must allow the frontend origin (`http://localhost:5173`) through CORS. SaveWatt calls `GET /api/health` on startup and shows whether the configured API is connected.
 
 ## Backend endpoints
 
@@ -33,6 +33,8 @@ Restart Vite after changing environment variables. The FastAPI service must allo
 - `GET /api/health`
 
 Bill extraction fields remain editable. The user must confirm them before analysis runs. Bill units are labeled as actual meter values; appliance consumption is separately labeled estimated. Estimated savings are only rendered from the API response. Demo values and demo savings are explicitly illustrative.
+
+The simulator sends both `hours` (the updated daily hours) and `original_hours` so the backend can calculate the cost change.
 
 ## Build and deploy
 

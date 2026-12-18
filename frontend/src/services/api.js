@@ -108,6 +108,11 @@ export async function getHistory() {
   return data
 }
 
+export async function updateWeeklyTask(taskId, completed) {
+  const { data } = await client.patch(`/api/weekly-plans/${taskId}`, { completed })
+  return data
+}
+
 export function getDemoRecommendations() {
   return { recommendations: demoRecommendations, weekly_plan: demoWeeklyPlan }
 }

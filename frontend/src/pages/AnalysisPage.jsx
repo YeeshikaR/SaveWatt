@@ -29,7 +29,14 @@ function AnalysisPage({ bill, appliances, analysis, analysisError, analysisLoadi
           bill_units: bill.units,
           bill_amount: bill.amount,
           tariff: bill.tariff,
-          appliances: adjustedAppliances.map(({ name, watts, hours: dailyHours, quantity, days }) => ({ name, watts, hours: dailyHours, quantity, days })),
+          appliances: adjustedAppliances.map(({ name, watts, hours: dailyHours, quantity, days }, index) => ({
+            name,
+            watts,
+            hours: dailyHours,
+            original_hours: appliances[index].hours,
+            quantity,
+            days,
+          })),
         })
         if (active) setSimulation(result)
       } catch (error) {

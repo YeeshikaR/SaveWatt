@@ -67,7 +67,7 @@ function Home({ onStart }) {
         </div>
       </section>
 
-      <section className="value-strip" aria-label="PowerWarm benefits">
+      <section className="value-strip" aria-label="SaveWatt benefits">
         <div><span className="value-icon orange"><Zap size={17} /></span><p><strong>See the whole picture</strong><span>Bill and appliance use, side by side</span></p></div>
         <div><span className="value-icon blue"><Sparkles size={17} /></span><p><strong>Get advice that fits</strong><span>Practical ideas for your home</span></p></div>
         <div><span className="value-icon green"><Leaf size={17} /></span><p><strong>Save without the chill</strong><span>Comfort-first winter changes</span></p></div>
