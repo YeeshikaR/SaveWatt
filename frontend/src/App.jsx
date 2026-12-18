@@ -1,12 +1,50 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { CircleHelp, Flame, Menu, X } from 'lucide-react'
-import Dashboard from './pages/Dashboard.jsx'
+import AppliancesPage from './pages/AppliancesPage.jsx'
+import BillPage from './pages/BillPage.jsx'
 import Home from './pages/Home.jsx'
+import InsightsPage from './pages/InsightsPage.jsx'
+import WeeklyPlanPage from './pages/WeeklyPlanPage.jsx'
+import {
+  analyze,
+  getHealth,
+  getRecommendations,
+  isDemoMode,
+  saveAppliances,
+} from './services/api.js'
 import './powerwarm.css'
+
+const AnalysisPage = lazy(() => import('./pages/AnalysisPage.jsx'))
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'))
+
+const navigation = [
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'appliances', label: 'Appliances' },
+  { id: 'bill', label: 'Bill' },
+  { id: 'analysis', label: 'Analysis' },
+  { id: 'insights', label: 'AI insights' },
+  { id: 'weekly-plan', label: 'Weekly plan' },
+]
 
 function App() {
   const [page, setPage] = useState(() => window.location.hash.slice(2) || 'home')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [apiState, setApiState] = useState(isDemoMode ? 'demo' : 'checking')
+  const [bill, setBill] = useState(null)
+  const [appliances, setAppliances] = useState([])
+  const [analysis, setAnalysis] = useState(null)
+  const [analysisError, setAnalysisError] = useState('')
+  const [analysisLoading, setAnalysisLoading] = useState(false)
+  const [recommendations, setRecommendations] = useState([])
+  const [recommendationError, setRecommendationError] = useState('')
+  const [recommendationLoading, setRecommendationLoading] = useState(false)
+  const [weeklyPlan, setWeeklyPlan] = useState(() => {
+    try {
+      return JSON.parse(window.localStorage.getItem('powerwarm-weekly-plan') || '[]')
+    } catch {
+      return []
+    }
+  })
 
   useEffect(() => {
     const syncPage = () => setPage(window.location.hash.slice(2) || 'home')
@@ -14,36 +52,142 @@ function App() {
     return () => window.removeEventListener('hashchange', syncPage)
   }, [])
 
+  useEffect(() => {
+    getHealth()
+      .then(({ status }) => setApiState(status === 'healthy' ? 'connected' : 'demo'))
+      .catch(() => setApiState('unavailable'))
+  }, [])
+
+  useEffect(() => {
+    window.localStorage.setItem('powerwarm-weekly-plan', JSON.stringify(weeklyPlan))
+  }, [weeklyPlan])
+
   const navigate = (nextPage) => {
     setMenuOpen(false)
     window.location.hash = nextPage === 'home' ? '' : `/${nextPage}`
   }
 
+  const makeAnalysisPayload = (verifiedBill, currentAppliances) => ({
+    bill_units: verifiedBill.units,
+    bill_amount: verifiedBill.amount,
+    tariff: verifiedBill.tariff,
+    appliances: currentAppliances.map(({ name, watts, hours, quantity, days }) => ({ name, watts, hours, quantity, days })),
+  })
+
+  const updateWeeklyPlan = (nextPlan) => {
+    if (!Array.isArray(nextPlan)) return
+    setWeeklyPlan((current) => nextPlan.map((task, index) => {
+      const previous = current.find((item) => item.day === task.day && item.task === task.task)
+      return { ...task, completed: previous?.completed ?? Boolean(task.completed), id: task.id || `${task.day || index}-${index}` }
+    }))
+  }
+
+  const handleSaveAppliances = async (nextAppliances) => {
+    await saveAppliances(nextAppliances)
+    setAppliances(nextAppliances)
+    setAnalysis(null)
+    navigate('bill')
+  }
+
+  const requestRecommendations = async (payload) => {
+    setRecommendationLoading(true)
+    setRecommendationError('')
+    try {
+      const result = await getRecommendations(payload)
+      setRecommendations(Array.isArray(result.recommendations) ? result.recommendations : [])
+      updateWeeklyPlan(result.weekly_plan)
+    } catch (error) {
+      setRecommendationError(error.response?.data?.detail || 'Recommendations are unavailable right now. Try again.')
+      throw error
+    } finally {
+      setRecommendationLoading(false)
+    }
+  }
+
+  const runAnalysis = async (verifiedBill, currentAppliances = appliances) => {
+    if (!verifiedBill || !currentAppliances.length) return
+    const payload = makeAnalysisPayload(verifiedBill, currentAppliances)
+    setAnalysisLoading(true)
+    setAnalysisError('')
+    try {
+      const result = await analyze(payload)
+      setAnalysis(result)
+      if (Array.isArray(result.weekly_plan)) updateWeeklyPlan(result.weekly_plan)
+      if (Array.isArray(result.recommendations) && result.recommendations.length) setRecommendations(result.recommendations)
+    } catch (error) {
+      setAnalysisError(error.response?.data?.detail || 'Analysis is unavailable right now. Check the API connection and retry.')
+    } finally {
+      setAnalysisLoading(false)
+    }
+
+    try {
+      await requestRecommendations(payload)
+    } catch {
+      return
+    }
+  }
+
+  const handleBillVerified = async (verifiedBill) => {
+    setBill(verifiedBill)
+    navigate('analysis')
+    await runAnalysis(verifiedBill)
+  }
+
+  const handleGenerateRecommendations = async () => {
+    if (!bill || !appliances.length) {
+      setRecommendationError('Add appliances and verify a bill before generating personalized insights.')
+      return
+    }
+    try {
+      await requestRecommendations(makeAnalysisPayload(bill, appliances))
+    } catch {
+      return
+    }
+  }
+
+  const toggleWeeklyTask = (index) => {
+    setWeeklyPlan((current) => current.map((item, itemIndex) => (
+      itemIndex === index ? { ...item, completed: !item.completed } : item
+    )))
+  }
+
+  const currentPage = (() => {
+    switch (page) {
+      case 'home': return <Home onStart={() => navigate('dashboard')} />
+      case 'dashboard': return <Dashboard bill={bill} appliances={appliances} analysis={analysis} recommendations={recommendations} weeklyPlan={weeklyPlan} onNavigate={navigate} />
+      case 'appliances': return <AppliancesPage appliances={appliances} onSave={handleSaveAppliances} onNavigate={navigate} />
+      case 'bill': return <BillPage onVerified={handleBillVerified} onNavigate={navigate} />
+      case 'analysis': return bill && appliances.length ? <AnalysisPage bill={bill} appliances={appliances} analysis={analysis} analysisError={analysisError} analysisLoading={analysisLoading} onAnalyze={() => runAnalysis(bill)} onNavigate={navigate} /> : <Dashboard bill={bill} appliances={appliances} analysis={analysis} recommendations={recommendations} weeklyPlan={weeklyPlan} onNavigate={navigate} />
+      case 'insights': return <InsightsPage appliances={appliances} recommendations={recommendations} loading={recommendationLoading} error={recommendationError} onGenerate={handleGenerateRecommendations} onNavigate={navigate} />
+      case 'weekly-plan': return <WeeklyPlanPage weeklyPlan={weeklyPlan} onToggle={toggleWeeklyTask} onNavigate={navigate} />
+      default: return <Home onStart={() => navigate('dashboard')} />
+    }
+  })()
+
   return (
     <div className="app-frame">
       <header className="site-header">
         <a className="brand" href="#" onClick={() => navigate('home')} aria-label="PowerWarm home">
-          <span className="brand-mark"><Flame size={19} strokeWidth={2.5} /></span>
-          <span>powerwarm</span>
+          <span className="brand-mark"><Flame size={19} strokeWidth={2.5} /></span><span>powerwarm</span>
         </a>
         <nav className="desktop-nav" aria-label="Main navigation">
-          <a className={page === 'home' ? 'nav-link active' : 'nav-link'} href="#" onClick={() => navigate('home')}>Home</a>
-          <a className={page === 'dashboard' ? 'nav-link active' : 'nav-link'} href="#/dashboard" onClick={() => navigate('dashboard')}>Dashboard</a>
+          {navigation.map((item) => <a key={item.id} className={page === item.id ? 'nav-link active' : 'nav-link'} href={`#/${item.id}`} onClick={() => setMenuOpen(false)}>{item.label}</a>)}
         </nav>
         <div className="header-actions">
           <a className="help-link" href="mailto:hello@powerwarm.app"><CircleHelp size={16} /> Help</a>
-          <button className="header-start" type="button" onClick={() => navigate('dashboard')}>Get started <span aria-hidden="true">→</span></button>
-          <button className="mobile-menu" type="button" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
-            {menuOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
+          <span className={`api-status ${apiState}`} aria-live="polite">{apiState === 'connected' ? 'API connected' : apiState === 'unavailable' ? 'API unavailable' : apiState === 'checking' ? 'Connecting' : 'Demo data'}</span>
+          <button className="header-start" type="button" onClick={() => navigate('appliances')}>Start setup <span aria-hidden="true">→</span></button>
+          <button className="mobile-menu" type="button" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>
         </div>
         {menuOpen && <nav className="mobile-nav" aria-label="Mobile navigation">
           <a href="#" onClick={() => navigate('home')}>Home</a>
-          <a href="#/dashboard" onClick={() => navigate('dashboard')}>Dashboard</a>
+          {navigation.map((item) => <a key={item.id} href={`#/${item.id}`} onClick={() => navigate(item.id)}>{item.label}</a>)}
         </nav>}
       </header>
 
-      {page === 'dashboard' ? <Dashboard onHome={() => navigate('home')} /> : <Home onStart={() => navigate('dashboard')} />}
+      <Suspense fallback={<div className="page-loading" role="status">Loading view…</div>}>
+        {currentPage}
+      </Suspense>
 
       <footer className="site-footer">
         <a className="brand footer-brand" href="#" onClick={() => navigate('home')}><span className="brand-mark"><Flame size={15} strokeWidth={2.5} /></span><span>powerwarm</span></a>

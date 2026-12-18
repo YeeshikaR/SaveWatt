@@ -1,16 +1,44 @@
-# React + Vite
+# PowerWarm Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+PowerWarm is a React + Vite app for reviewing electricity bills, estimating appliance use, and acting on personalized winter energy recommendations.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Requires Node.js 22.12 or newer.
 
-## React Compiler
+```powershell
+cd frontend
+npm install
+npm run dev
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Without `VITE_API_URL`, the app uses clearly labeled illustrative demo responses. To connect FastAPI, create `.env.local` from `.env.example` and set the backend origin:
 
-## Expanding the Oxlint configuration
+```env
+VITE_API_URL=http://localhost:8000
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+Restart Vite after changing environment variables. The FastAPI service must allow the frontend origin (`http://localhost:5173`) through CORS. PowerWarm calls `GET /api/health` on startup and shows whether the configured API is connected.
+
+## Backend endpoints
+
+`src/services/api.js` is the integration boundary and implements the agreed contract:
+
+- `POST /api/bills/upload` with multipart field `file`
+- `POST /api/appliances` with `{ "appliances": [...] }`
+- `POST /api/analyze` with verified bill units, amount, tariff, and appliances
+- `POST /api/recommendations` with the analysis request payload
+- `POST /api/simulate` with bill fields and appliances
+- `GET /api/history`
+- `GET /api/health`
+
+Bill extraction fields remain editable. The user must confirm them before analysis runs. Bill units are labeled as actual meter values; appliance consumption is separately labeled estimated. Estimated savings are only rendered from the API response. Demo values and demo savings are explicitly illustrative.
+
+## Build and deploy
+
+```powershell
+npm run lint
+npm run build
+```
+
+For Vercel, set the project root to `frontend`, use `npm run build` as the build command, and `dist` as the output directory. Set `VITE_API_URL` in the Vercel project environment variables to the deployed FastAPI origin. Configure the backend CORS allowlist to include the deployed frontend domain.
