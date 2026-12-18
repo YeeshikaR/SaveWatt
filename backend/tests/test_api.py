@@ -136,6 +136,28 @@ class ApiTests(unittest.TestCase):
             ],
         )
 
+    @patch("main.upload_bill_to_storage", side_effect=StorageError("Storage unavailable"))
+    def test_image_bill_upload_returns_fields_for_manual_review(self, _upload):
+        response = self.client.post(
+            "/api/bills/upload",
+            files={"file": ("bill.png", b"\x89PNG\r\n\x1a\n", "image/png")},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertIsNone(body["units"])
+        self.assertEqual(
+            body["missing_fields"],
+            [
+                "units",
+                "amount",
+                "billing_period",
+                "previous_reading",
+                "current_reading",
+                "tariff",
+            ],
+        )
+
     def test_frontend_endpoint_contract(self):
         history_before = len(self.client.get("/api/history").json())
         appliance_payload = {

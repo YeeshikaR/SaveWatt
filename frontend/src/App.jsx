@@ -68,11 +68,19 @@ function App() {
   }, [])
 
   useEffect(() => {
-    getHealth()
-      .then(({ status }) => setApiState(status === 'healthy' ? 'connected' : 'demo'))
-      .catch(() => setApiState('unavailable'))
-
     let active = true
+    const checkApiHealth = () => {
+      getHealth()
+        .then(({ status }) => {
+          if (active) setApiState(status === 'healthy' ? 'connected' : 'demo')
+        })
+        .catch(() => {
+          if (active) setApiState('unavailable')
+        })
+    }
+
+    checkApiHealth()
+    const healthCheck = window.setInterval(checkApiHealth, 15000)
     getHistory()
       .then((entries) => {
         if (active) {
@@ -85,7 +93,10 @@ function App() {
           setHistoryError(error.response?.data?.detail || 'Saved analysis history is unavailable.')
         }
       })
-    return () => { active = false }
+    return () => {
+      active = false
+      window.clearInterval(healthCheck)
+    }
   }, [])
 
   useEffect(() => {

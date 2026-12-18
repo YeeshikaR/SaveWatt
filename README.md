@@ -35,7 +35,7 @@ The 2,000 W heater at 4 hours/day for 30 days calculates to **240 kWh** and **Rs
 
 ### API endpoints
 
-- `POST /api/bills/upload` accepts PDF, PNG, or JPG up to 5 MB. Without Member 3's `bill_parser.py`, it returns editable, empty bill fields and marks them missing.
+- `POST /api/bills/upload` accepts PDF, PNG, or JPG up to 5 MB. PDF text is extracted when available; image uploads return editable, empty bill fields for manual review.
 - `GET /api/bills/{bill_id}/download` returns a five-minute Supabase signed URL after looking up that household's stored bill.
 - `POST /api/appliances` accepts `{ "appliances": [...] }`.
 - `POST /api/analyze` calculates bill and appliance figures independently, creates recommendations, and stores an analysis.

@@ -173,7 +173,16 @@ def _looks_like_electricity_bill(text: str) -> bool:
 
 
 def parse_bill(file_path: str) -> dict:
-    """Parse a bill and return field values plus fields requiring manual review."""
+    """Parse PDF bills; leave image fields for manual review."""
+    path = Path(file_path)
+    if not path.is_file():
+        raise ValueError("Bill file was not found.")
+    if path.suffix.lower() in {".png", ".jpg", ".jpeg"}:
+        return {
+            **{field: None for field in FIELD_NAMES},
+            "missing_fields": list(FIELD_NAMES),
+        }
+
     text = extract_bill_text(file_path)
     if not _looks_like_electricity_bill(text):
         raise ValueError(
