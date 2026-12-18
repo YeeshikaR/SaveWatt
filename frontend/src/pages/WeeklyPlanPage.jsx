@@ -7,7 +7,7 @@ function WeeklyPlanPage({ weeklyPlan, error, onToggle, onNavigate }) {
 
   return (
     <main className="workspace-page weekly-page">
-      <div className="page-heading"><div><span className="section-label">ONE COMFORTABLE CHANGE AT A TIME</span><h1>Your 7-day saving plan</h1><p>{isDemoMode ? 'Illustrative plan · ' : ''}Check off actions as you complete them. Your progress stays on this device.</p></div><div className="heading-mark"><CalendarDays size={21} /></div></div>
+      <div className="page-heading"><div><span className="section-label">ONE COMFORTABLE CHANGE AT A TIME</span><h1>Your 7-day saving plan</h1><p>{isDemoMode ? 'Illustrative plan · Progress stays on this device.' : 'Progress syncs with the backend.'}</p></div><div className="heading-mark"><CalendarDays size={21} /></div></div>
       <section className="plan-progress">
         <div className="progress-topline"><div><span>THIS WEEK</span><strong>{completed} of {weeklyPlan.length} complete</strong></div><span>{progress}%</span></div>
         <div className="progress-track" role="progressbar" aria-label="Weekly plan progress" aria-valuenow={progress} aria-valuemin="0" aria-valuemax="100"><i style={{ width: `${progress}%` }} /></div>

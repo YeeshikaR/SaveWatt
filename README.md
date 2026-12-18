@@ -39,7 +39,7 @@ The 2,000 W heater at 4 hours/day for 30 days calculates to **240 kWh** and **Rs
 - `GET /api/bills/{bill_id}/download` returns a five-minute Supabase signed URL after looking up that household's stored bill.
 - `POST /api/appliances` accepts `{ "appliances": [...] }`.
 - `POST /api/analyze` calculates bill and appliance figures independently, creates recommendations, and stores an analysis.
-- `POST /api/recommendations` integrates Member 3's Gemini module when available; rule-based recommendations are used if the module fails.
+- `POST /api/recommendations` integrates Member 3's Gemini module when available; rule-based recommendations are used if the module fails. Send the `analysis_id` returned by `/api/analyze` to update that analysis instead of creating duplicate history.
 - `POST /api/simulate` accepts appliance `hours` (new daily hours) and optional `original_hours`; savings are calculated by Python.
 - `PATCH /api/weekly-plans/{task_id}` stores weekly-task completion.
 - `GET /api/history` returns saved analyses for the demo household.

@@ -74,7 +74,11 @@ def save_appliances(user_id: str, appliances: list[dict]) -> list[dict]:
     return response.data or records
 
 
-def save_analysis(analysis: dict, recommendations: list[dict], weekly_plan: list[dict]) -> None:
+def save_analysis(
+    analysis: dict,
+    recommendations: list[dict],
+    weekly_plan: list[dict],
+) -> str:
     _ensure_demo_user(analysis["user_id"])
     analysis_row = _insert("analyses", analysis)
     analysis_id = analysis_row["id"]
@@ -90,11 +94,72 @@ def save_analysis(analysis: dict, recommendations: list[dict], weekly_plan: list
         with _memory_lock:
             _memory["recommendations"].extend(recommendation_rows)
             _memory["weekly_plans"].extend(weekly_rows)
-        return
+    else:
+        if recommendation_rows:
+            get_client().table("recommendations").insert(recommendation_rows).execute()
+        if weekly_rows:
+            get_client().table("weekly_plans").insert(weekly_rows).execute()
+    return str(analysis_id)
+
+
+def update_analysis_details(
+    user_id: str,
+    analysis_id: str,
+    recommendations: list[dict],
+    weekly_plan: list[dict],
+) -> bool:
+    recommendation_rows = [
+        {**item, "analysis_id": analysis_id, "user_id": user_id}
+        for item in recommendations
+    ]
+    weekly_rows = [
+        {**item, "analysis_id": analysis_id, "user_id": user_id}
+        for item in weekly_plan
+    ]
+    client = get_client()
+    if client is None:
+        with _memory_lock:
+            exists = any(
+                item["id"] == analysis_id and item["user_id"] == user_id
+                for item in _memory["analyses"]
+            )
+            if not exists:
+                return False
+            _memory["recommendations"] = [
+                item
+                for item in _memory["recommendations"]
+                if not (item["analysis_id"] == analysis_id and item["user_id"] == user_id)
+            ]
+            _memory["weekly_plans"] = [
+                item
+                for item in _memory["weekly_plans"]
+                if not (item["analysis_id"] == analysis_id and item["user_id"] == user_id)
+            ]
+            _memory["recommendations"].extend(recommendation_rows)
+            _memory["weekly_plans"].extend(weekly_rows)
+            return True
+
+    existing = (
+        client.table("analyses")
+        .select("id")
+        .eq("user_id", user_id)
+        .eq("id", analysis_id)
+        .maybe_single()
+        .execute()
+    )
+    if not existing.data:
+        return False
+    client.table("recommendations").delete().eq("user_id", user_id).eq(
+        "analysis_id", analysis_id
+    ).execute()
+    client.table("weekly_plans").delete().eq("user_id", user_id).eq(
+        "analysis_id", analysis_id
+    ).execute()
     if recommendation_rows:
-        get_client().table("recommendations").insert(recommendation_rows).execute()
+        client.table("recommendations").insert(recommendation_rows).execute()
     if weekly_rows:
-        get_client().table("weekly_plans").insert(weekly_rows).execute()
+        client.table("weekly_plans").insert(weekly_rows).execute()
+    return True
 
 
 def get_history(user_id: str) -> list[dict]:

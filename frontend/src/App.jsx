@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { CircleHelp, Flame, Menu, X } from 'lucide-react'
 import AppliancesPage from './pages/AppliancesPage.jsx'
 import BillPage from './pages/BillPage.jsx'
@@ -8,6 +8,7 @@ import WeeklyPlanPage from './pages/WeeklyPlanPage.jsx'
 import {
   analyze,
   getHealth,
+  getHistory,
   getRecommendations,
   isDemoMode,
   saveAppliances,
@@ -34,6 +35,9 @@ function App() {
   const [bill, setBill] = useState(null)
   const [appliances, setAppliances] = useState([])
   const [analysis, setAnalysis] = useState(null)
+  const [activeAnalysisId, setActiveAnalysisId] = useState(null)
+  const [history, setHistory] = useState([])
+  const [historyError, setHistoryError] = useState('')
   const [analysisError, setAnalysisError] = useState('')
   const [analysisLoading, setAnalysisLoading] = useState(false)
   const [recommendations, setRecommendations] = useState([])
@@ -48,6 +52,15 @@ function App() {
     }
   })
 
+  const refreshHistory = useCallback(async () => {
+    try {
+      setHistory(await getHistory())
+      setHistoryError('')
+    } catch (error) {
+      setHistoryError(error.response?.data?.detail || 'Saved analysis history is unavailable.')
+    }
+  }, [])
+
   useEffect(() => {
     const syncPage = () => setPage(window.location.hash.slice(2) || 'home')
     window.addEventListener('hashchange', syncPage)
@@ -58,6 +71,21 @@ function App() {
     getHealth()
       .then(({ status }) => setApiState(status === 'healthy' ? 'connected' : 'demo'))
       .catch(() => setApiState('unavailable'))
+
+    let active = true
+    getHistory()
+      .then((entries) => {
+        if (active) {
+          setHistory(entries)
+          setHistoryError('')
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setHistoryError(error.response?.data?.detail || 'Saved analysis history is unavailable.')
+        }
+      })
+    return () => { active = false }
   }, [])
 
   useEffect(() => {
@@ -69,11 +97,12 @@ function App() {
     window.location.hash = nextPage === 'home' ? '' : `/${nextPage}`
   }
 
-  const makeAnalysisPayload = (verifiedBill, currentAppliances) => ({
+  const makeAnalysisPayload = (verifiedBill, currentAppliances, analysisId = activeAnalysisId) => ({
     bill_units: verifiedBill.units,
     bill_amount: verifiedBill.amount,
     tariff: verifiedBill.tariff,
     ...(verifiedBill.bill_id ? { bill_id: verifiedBill.bill_id } : {}),
+    ...(analysisId ? { analysis_id: analysisId } : {}),
     appliances: currentAppliances.map(({ name, watts, hours, quantity, days }) => ({ name, watts, hours, quantity, days })),
   })
 
@@ -89,6 +118,7 @@ function App() {
     await saveAppliances(nextAppliances)
     setAppliances(nextAppliances)
     setAnalysis(null)
+    setActiveAnalysisId(null)
     navigate('bill')
   }
 
@@ -99,6 +129,7 @@ function App() {
       const result = await getRecommendations(payload)
       setRecommendations(Array.isArray(result.recommendations) ? result.recommendations : [])
       updateWeeklyPlan(result.weekly_plan)
+      await refreshHistory()
     } catch (error) {
       setRecommendationError(error.response?.data?.detail || 'Recommendations are unavailable right now. Try again.')
       throw error
@@ -109,12 +140,15 @@ function App() {
 
   const runAnalysis = async (verifiedBill, currentAppliances = appliances) => {
     if (!verifiedBill || !currentAppliances.length) return
-    const payload = makeAnalysisPayload(verifiedBill, currentAppliances)
+    const payload = makeAnalysisPayload(verifiedBill, currentAppliances, null)
+    let analysisId = null
     setAnalysisLoading(true)
     setAnalysisError('')
     try {
       const result = await analyze(payload)
       setAnalysis(result)
+      analysisId = result.analysis_id || null
+      setActiveAnalysisId(analysisId)
       if (Array.isArray(result.weekly_plan)) updateWeeklyPlan(result.weekly_plan)
       if (Array.isArray(result.recommendations) && result.recommendations.length) setRecommendations(result.recommendations)
     } catch (error) {
@@ -124,7 +158,9 @@ function App() {
     }
 
     try {
-      await requestRecommendations(payload)
+      await requestRecommendations(
+        analysisId ? { ...payload, analysis_id: analysisId } : payload,
+      )
     } catch {
       return
     }
@@ -132,6 +168,7 @@ function App() {
 
   const handleBillVerified = async (verifiedBill) => {
     setBill(verifiedBill)
+    setActiveAnalysisId(null)
     navigate('analysis')
     await runAnalysis(verifiedBill)
   }
@@ -166,10 +203,10 @@ function App() {
   const currentPage = (() => {
     switch (page) {
       case 'home': return <Home onStart={() => navigate('dashboard')} />
-      case 'dashboard': return <Dashboard bill={bill} appliances={appliances} analysis={analysis} recommendations={recommendations} weeklyPlan={weeklyPlan} onNavigate={navigate} />
+      case 'dashboard': return <Dashboard bill={bill} appliances={appliances} analysis={analysis} history={history} historyError={historyError} recommendations={recommendations} weeklyPlan={weeklyPlan} onNavigate={navigate} />
       case 'appliances': return <AppliancesPage appliances={appliances} onSave={handleSaveAppliances} onNavigate={navigate} />
       case 'bill': return <BillPage onVerified={handleBillVerified} onNavigate={navigate} />
-      case 'analysis': return bill && appliances.length ? <AnalysisPage bill={bill} appliances={appliances} analysis={analysis} analysisError={analysisError} analysisLoading={analysisLoading} onAnalyze={() => runAnalysis(bill)} onNavigate={navigate} /> : <Dashboard bill={bill} appliances={appliances} analysis={analysis} recommendations={recommendations} weeklyPlan={weeklyPlan} onNavigate={navigate} />
+      case 'analysis': return bill && appliances.length ? <AnalysisPage bill={bill} appliances={appliances} analysis={analysis} analysisError={analysisError} analysisLoading={analysisLoading} onAnalyze={() => runAnalysis(bill)} onNavigate={navigate} /> : <Dashboard bill={bill} appliances={appliances} analysis={analysis} history={history} historyError={historyError} recommendations={recommendations} weeklyPlan={weeklyPlan} onNavigate={navigate} />
       case 'insights': return <InsightsPage appliances={appliances} recommendations={recommendations} loading={recommendationLoading} error={recommendationError} onGenerate={handleGenerateRecommendations} onNavigate={navigate} />
       case 'weekly-plan': return <WeeklyPlanPage weeklyPlan={weeklyPlan} error={weeklyPlanError} onToggle={toggleWeeklyTask} onNavigate={navigate} />
       default: return <Home onStart={() => navigate('dashboard')} />

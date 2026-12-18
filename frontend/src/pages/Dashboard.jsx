@@ -3,7 +3,25 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { isDemoMode } from '../services/api.js'
 import { estimateApplianceKwh, formatRupees, formatUnits } from '../utils/energy.js'
 
-function Dashboard({ bill, appliances, analysis, recommendations, weeklyPlan, onNavigate }) {
+function HistoryPanel({ history, historyError }) {
+  if (isDemoMode) return null
+
+  return (
+    <section className="panel history-panel">
+      <div className="panel-heading"><div><h2>Recent analyses</h2><p>Your saved bill and appliance estimates</p></div></div>
+      {historyError ? <p className="form-error" role="alert">{historyError}</p> : history.length ? <div className="history-list">
+        {history.slice(0, 5).map((item) => <article className="history-row" key={item.id}>
+          <span>{item.created_at ? new Date(item.created_at).toLocaleDateString() : 'Saved analysis'}</span>
+          <span>Bill: {formatUnits(item.total_units)} kWh</span>
+          <span>Estimated appliances: {formatUnits(item.estimated_appliance_units)} kWh</span>
+          <strong>{formatRupees(item.estimated_appliance_cost)}</strong>
+        </article>)}
+      </div> : <p className="empty-inline">No saved analyses yet. Your next analysis will appear here.</p>}
+    </section>
+  )
+}
+
+function Dashboard({ bill, appliances, analysis, history, historyError, recommendations, weeklyPlan, onNavigate }) {
   const breakdown = appliances.map((appliance) => ({
     name: appliance.name,
     units: estimateApplianceKwh(appliance),
@@ -22,6 +40,7 @@ function Dashboard({ bill, appliances, analysis, recommendations, weeklyPlan, on
           <div><h2>No energy overview yet</h2><p>Your monthly bill and estimated appliance usage will appear here after setup.</p></div>
           <div className="setup-actions"><button className="primary-button" type="button" onClick={() => onNavigate('appliances')}><Plus size={16} /> Add appliances <ArrowRight size={16} /></button><button className="quiet-button" type="button" onClick={() => onNavigate('bill')}><FileUp size={16} /> Upload a bill</button></div>
         </div>
+        <HistoryPanel history={history} historyError={historyError} />
       </main>
     )
   }
@@ -55,6 +74,8 @@ function Dashboard({ bill, appliances, analysis, recommendations, weeklyPlan, on
           <button className="text-action" type="button" onClick={() => onNavigate('analysis')}>Open analysis <ArrowRight size={15} /></button>
         </section>
       </div>
+
+      <HistoryPanel history={history} historyError={historyError} />
 
       <div className="dashboard-links">
         <button type="button" onClick={() => onNavigate('appliances')}><Plus size={16} /><span><strong>Manage appliances</strong><small>{appliances.length} appliance{appliances.length === 1 ? '' : 's'} added</small></span><ArrowRight size={16} /></button>

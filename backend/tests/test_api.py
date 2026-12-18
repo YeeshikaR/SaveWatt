@@ -117,6 +117,69 @@ class ApiTests(unittest.TestCase):
             ],
         )
 
+    def test_frontend_endpoint_contract(self):
+        history_before = len(self.client.get("/api/history").json())
+        appliance_payload = {
+            "appliances": [
+                {"name": "Room Heater", "watts": 2000, "hours": 4, "quantity": 1},
+                {"name": "Geyser", "watts": 2000, "hours": 1, "quantity": 1},
+            ]
+        }
+        saved = self.client.post("/api/appliances", json=appliance_payload)
+        self.assertEqual(saved.status_code, 200)
+        self.assertTrue(saved.json()["saved"])
+
+        payload = {
+            "bill_units": 420,
+            "bill_amount": 3500,
+            "tariff": 8,
+            "appliances": appliance_payload["appliances"],
+        }
+        analysis = self.client.post("/api/analyze", json=payload)
+        self.assertEqual(analysis.status_code, 200)
+        self.assertEqual(analysis.json()["total_bill_units"], 420)
+        self.assertEqual(analysis.json()["estimated_appliance_units"], 300)
+        self.assertEqual(analysis.json()["estimated_appliance_cost"], 2400)
+        analysis_id = analysis.json()["analysis_id"]
+        self.assertTrue(analysis_id)
+
+        recommendations = self.client.post(
+            "/api/recommendations",
+            json={**payload, "analysis_id": analysis_id},
+        )
+        self.assertEqual(recommendations.status_code, 200)
+        self.assertTrue(recommendations.json()["recommendations"])
+        self.assertEqual(len(recommendations.json()["weekly_plan"]), 7)
+
+        simulation = self.client.post(
+            "/api/simulate",
+            json={
+                "bill_units": 420,
+                "bill_amount": 3500,
+                "tariff": 8,
+                "appliances": [
+                    {
+                        **appliance_payload["appliances"][0],
+                        "hours": 3,
+                        "original_hours": 4,
+                    },
+                    {
+                        **appliance_payload["appliances"][1],
+                        "original_hours": 1,
+                    },
+                ],
+            },
+        )
+        self.assertEqual(simulation.status_code, 200)
+        self.assertEqual(simulation.json()["estimated_appliance_units"], 240)
+        self.assertEqual(simulation.json()["estimated_appliance_cost"], 1920)
+        self.assertEqual(simulation.json()["estimated_savings"], 480)
+
+        history = self.client.get("/api/history")
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(len(history.json()), history_before + 1)
+        self.assertIn("total_units", history.json()[0])
+
 
 if __name__ == "__main__":
     unittest.main()

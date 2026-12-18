@@ -21,11 +21,17 @@ function BillPage({ onVerified, onNavigate }) {
     setError('')
     setDraft(null)
     if (!nextFile) return
-    const extensionAllowed = /\.(pdf|png|jpe?g|webp|heic)$/i.test(nextFile.name)
-    const typeAllowed = nextFile.type === 'application/pdf' || nextFile.type.startsWith('image/')
-    if (!extensionAllowed && !typeAllowed) {
+    const extension = nextFile.name.match(/\.(pdf|png|jpe?g)$/i)?.[1]?.toLowerCase()
+    const expectedType = extension === 'pdf'
+      ? 'application/pdf'
+      : extension === 'png'
+        ? 'image/png'
+        : extension === 'jpg' || extension === 'jpeg'
+          ? 'image/jpeg'
+          : null
+    if (!expectedType || nextFile.type !== expectedType) {
       setFile(null)
-      setError('Choose a PDF or image file.')
+      setError('Choose a PDF, PNG, or JPG file with a matching file type.')
       return
     }
     setFile(nextFile)
@@ -84,7 +90,7 @@ function BillPage({ onVerified, onNavigate }) {
           <span className="upload-icon"><FileUp size={23} /></span>
           <strong>{file ? file.name : 'Choose a bill to upload'}</strong>
           <span>{file ? 'Ready to extract' : 'PDF or image file'}</span>
-          <input id="bill-file" type="file" accept="application/pdf,image/*,.heic" onChange={(event) => chooseFile(event.target.files?.[0])} />
+          <input id="bill-file" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={(event) => chooseFile(event.target.files?.[0])} />
         </label>
         <div className="upload-privacy"><ShieldCheck size={16} /> Bill files are sent securely to the configured backend.</div>
         {isDemoMode && <p className="demo-notice">Demo mode: sample extraction values will be shown for review. They are illustrative, not from your file.</p>}

@@ -31,6 +31,7 @@ class AnalyzeRequest(BaseModel):
     bill_amount: float = Field(ge=0, le=100_000_000)
     tariff: float = Field(ge=0, le=100_000)
     bill_id: Optional[UUID] = None
+    analysis_id: Optional[UUID] = None
     appliances: list[ApplianceInput] = Field(min_length=1, max_length=100)
 
 
@@ -85,6 +86,7 @@ class WeeklyTaskUpdateResponse(BaseModel):
 
 
 class AnalysisResponse(BaseModel):
+    analysis_id: Optional[str] = None
     total_bill_units: float
     estimated_appliance_units: float
     estimated_appliance_cost: float

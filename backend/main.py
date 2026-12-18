@@ -248,9 +248,39 @@ def _persist_analysis(
     result: dict,
     recommendations: list[dict],
     weekly_plan: list[dict],
-) -> None:
+) -> str:
     try:
-        database.save_analysis(
+        recommendation_rows = [
+            {
+                "id": str(uuid.uuid4()),
+                "appliance": item["appliance"],
+                "action": item["action"],
+                "reason": item.get("reason"),
+                "estimated_savings": item["estimated_savings"],
+            }
+            for item in recommendations
+        ]
+        weekly_rows = [
+            {
+                "id": item["id"],
+                "day": item["day"],
+                "task": item["task"],
+                "completed": item["completed"],
+            }
+            for item in weekly_plan
+        ]
+        if request.analysis_id:
+            updated = database.update_analysis_details(
+                database.DEMO_USER_ID,
+                str(request.analysis_id),
+                recommendation_rows,
+                weekly_rows,
+            )
+            if not updated:
+                raise HTTPException(status_code=404, detail="Analysis not found.")
+            return str(request.analysis_id)
+
+        return database.save_analysis(
             {
                 "id": str(uuid.uuid4()),
                 "user_id": database.DEMO_USER_ID,
@@ -259,25 +289,8 @@ def _persist_analysis(
                 "estimated_appliance_units": result["estimated_appliance_units"],
                 "estimated_appliance_cost": result["estimated_appliance_cost"],
             },
-            [
-                {
-                    "id": str(uuid.uuid4()),
-                    "appliance": item["appliance"],
-                    "action": item["action"],
-                    "reason": item.get("reason"),
-                    "estimated_savings": item["estimated_savings"],
-                }
-                for item in recommendations
-            ],
-            [
-                {
-                    "id": item["id"],
-                    "day": item["day"],
-                    "task": item["task"],
-                    "completed": item["completed"],
-                }
-                for item in weekly_plan
-            ],
+            recommendation_rows,
+            weekly_rows,
         )
     except DatabaseConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -382,8 +395,8 @@ def analyze(request: AnalyzeRequest) -> dict:
         "recommendations": recommendations,
         "weekly_plan": weekly_plan,
     }
-    _persist_analysis(request, result, recommendations, weekly_plan)
-    return result
+    analysis_id = _persist_analysis(request, result, recommendations, weekly_plan)
+    return {**result, "analysis_id": analysis_id}
 
 
 @app.post("/api/recommendations", response_model=RecommendationsResponse)
