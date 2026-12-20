@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import patch
 
+from postgrest.exceptions import APIError
 from fastapi.testclient import TestClient
 
 from main import app
@@ -49,6 +50,29 @@ class ApiTests(unittest.TestCase):
             },
         )
         self.assertEqual(response.status_code, 422)
+
+    @patch("main.database.save_appliances")
+    def test_appliance_save_reports_missing_supabase_schema(self, save_appliances):
+        save_appliances.side_effect = APIError(
+            {"message": "Missing table", "code": "PGRST205"}
+        )
+
+        response = self.client.post(
+            "/api/appliances",
+            json={
+                "appliances": [
+                    {"name": "Heater", "watts": 1522, "hours": 3, "quantity": 1}
+                ]
+            },
+            headers={"Origin": "http://localhost:5173"},
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("backend/schema.sql", response.json()["detail"])
+        self.assertEqual(
+            response.headers["access-control-allow-origin"],
+            "http://localhost:5173",
+        )
 
     def test_simulator_uses_original_daily_hours(self):
         response = self.client.post(

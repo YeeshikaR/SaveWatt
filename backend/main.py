@@ -9,6 +9,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from postgrest.exceptions import APIError
 
 load_dotenv()
 
@@ -397,6 +398,16 @@ def save_appliance_list(payload: ApplianceListRequest) -> dict:
         database.save_appliances(database.DEMO_USER_ID, records)
     except DatabaseConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except APIError as exc:
+        logger.exception("Appliance save failed in Supabase")
+        if exc.code == "PGRST205":
+            detail = (
+                "Supabase is missing the SaveWatt database tables. "
+                "Apply backend/schema.sql in the Supabase SQL Editor."
+            )
+        else:
+            detail = "Supabase could not save appliances. Check the backend logs."
+        raise HTTPException(status_code=503, detail=detail) from exc
     return {"saved": True, "appliances": records}
 
 

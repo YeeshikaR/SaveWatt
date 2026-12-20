@@ -34,7 +34,11 @@ function AppliancesPage({ appliances, onSave, onNavigate }) {
     try {
       await onSave(prepared)
     } catch (requestError) {
-      setError(requestError.message || 'Could not save your appliances. Try again.')
+      const detail = requestError.response?.data?.detail
+      const message = requestError.message === 'Network Error'
+        ? 'Cannot reach the API. Check the backend URL and CORS settings, then try again.'
+        : requestError.message
+      setError(detail || message || 'Could not save your appliances. Try again.')
     } finally {
       setBusy(false)
     }
